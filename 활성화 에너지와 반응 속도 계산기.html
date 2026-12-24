@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>활성화 에너지와 반응 속도 계산기</title>
+<meta name="claude:search" content="아레니우스 식 계산기. 온도와 활성화 에너지를 입력해 반응 속도 상수를 구하고 조건별로 그래프를 비교한다.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f5f8fa;--fg:#14232e;--mut:#566b78;--line:#c9d6de;--card:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101a21;--fg:#e8f0f4;--mut:#9db1bd;--line:#304450;--card:#17252e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101a21;--fg:#e8f0f4;--mut:#9db1bd;--line:#304450;--card:#17252e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 16px}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1.05rem;margin:24px 0 8px}
+p{margin:4px 0;color:var(--mut)}
+input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;min-width:0}
+.row{display:grid;grid-template-columns:14px 1.4fr 1fr 40px;gap:8px;align-items:center;margin:6px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+i{display:block;width:14px;height:14px;border-radius:50%}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{border-radius:999px;padding:8px 14px}.chips button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+svg{width:100%;height:auto;background:var(--card);border-radius:8px}svg text{fill:var(--fg);font-size:11px}
+</style></head><body><main>
+<h1>활성화 에너지와 반응 속도 계산기</h1>
+<p>k = A·e<sup>−Ea/RT</sup> (R = 8.314 J/mol·K)</p>
+<div class="two"><label>온도 (K)<input id="T" type="number" value="298"></label>
+<label>빈도 인자 A (s⁻¹)<input id="A" type="number" value="1e13"></label></div>
+<div id="tchips" class="chips" style="margin-top:8px"></div>
+<h2>비교할 조건 선택 (Ea)</h2><div id="chips" class="chips"></div>
+<p>눌러서 선택하거나 해제합니다. 가장 먼저 고른 조건이 기준(배율 1)입니다. 아래에서 값을 직접 고쳐도 됩니다.</p>
+<div id="rows"></div><button id="add">조건 추가</button>
+<p id="msg"></p>
+<h2>계산 결과</h2><div class="wrap"><table id="tbl"></table></div>
+<p>배율은 첫 번째 조건의 k를 1로 둔 값입니다.</p>
+<h2>속도 상수 비교 (log₁₀ 배율)</h2><svg id="bar"></svg>
+<h2>계산 과정 (첫 번째 → 두 번째 조건)</h2><p id="calc" style="color:var(--fg)"></p>
+<h2>Ea 감소량에 따른 k 배율 (0~15 kJ/mol)</h2><svg id="dl"></svg>
+<p>가로축은 조건 1에서 줄어든 Ea(kJ/mol), 세로축은 k 배율입니다. 직선이 아니라 지수 곡선이라 조금만 줄어도 배율이 크게 늘어납니다.</p>
+<h2>온도에 따른 log₁₀ k (273~333 K)</h2><svg id="ln" viewBox="0 0 360 220"></svg>
+<h2>해석할 때 주의</h2>
+<p>모든 조건의 A가 같다고 가정한 모형입니다. 실제 효소는 높은 온도에서 변성되고, 반응 속도는 기질 농도의 영향도 받습니다. 기본값은 보고서와 같이 298 K, Ea 75 → 65 kJ/mol이고 A는 약분되어 배율에 영향이 없습니다.</p>
+</main><script>
+const C=['#7b8b96','#0a8f8a','#d1497a','#c98a00','#5a67d8','#4c9a2a'],$=id=>document.getElementById(id);
+let S=[{n:'Ea 75 kJ/mol',e:75},{n:'Ea 65 kJ/mol',e:65}];
+const lg=(A,e,t)=>Math.log10(A)-e*1000/(8.314*t*Math.LN10);
+const sci=x=>{let p=Math.floor(x),m=(10**(x-p)).toFixed(2);if(m==='10.00'){m='1.00';p++}return m+' × 10<sup>'+p+'</sup>'};
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function rows(){$('rows').innerHTML=S.map((s,i)=>`<div class="row"><i style="background:${C[i]}"></i><input aria-label="이름" data-i="${i}" data-k="n" value="${esc(s.n)}"><input aria-label="Ea" type="number" data-i="${i}" data-k="e" value="${s.e}"><button data-d="${i}" aria-label="삭제">×</button></div>`).join('');draw()}
+function draw(){
+chips();const T=parseFloat($('T').value),A=parseFloat($('A').value);
+const ok=T>0&&A>0&&S.every(s=>Number.isFinite(s.e)&&s.e>=0);
+$('msg').textContent=ok?'':'온도(K)는 0보다 크게, A는 0보다 크게, Ea는 0 이상으로 입력하세요.';
+if(!ok){$('tbl').innerHTML=$('bar').innerHTML=$('ln').innerHTML=$('calc').innerHTML=$('dl').innerHTML='';return}
+const K=S.map(s=>lg(A,s.e,T)),R=K.map(k=>k-K[0]);
+$('tbl').innerHTML='<tr><th>조건</th><th>k (s⁻¹)</th><th>배율</th></tr>'+S.map((s,i)=>`<tr><td>${esc(s.n)}</td><td>${sci(K[i])}</td><td>${sci(R[i])}</td></tr>`).join('');
+const lo=Math.min(0,...R),hi=Math.max(0,...R),sp=hi-lo||1,x=v=>10+(v-lo)/sp*280;
+$('bar').setAttribute('viewBox',`0 0 360 ${S.length*40+6}`);
+$('bar').innerHTML=S.map((s,i)=>`<text x="10" y="${i*40+16}">${esc(s.n)}</text><rect x="${Math.min(x(0),x(R[i]))}" y="${i*40+22}" width="${Math.max(2,Math.abs(x(R[i])-x(0)))}" height="14" fill="${C[i]}"/><text x="350" y="${i*40+33}" text-anchor="end">${R[i].toFixed(2)}</text>`).join('');
+const all=S.flatMap(s=>[lg(A,s.e,273),lg(A,s.e,333)]),a=Math.floor(Math.min(...all)),b=Math.ceil(Math.max(...all))||a+1;
+const px=t=>40+(t-273)/60*305,py=v=>190-(v-a)/(b-a||1)*175;
+let g='';for(let j=0;j<=4;j++){const v=a+(b-a)*j/4;g+=`<line x1="40" x2="345" y1="${py(v)}" y2="${py(v)}" stroke="var(--line)"/><text x="34" y="${py(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`}
+for(let t=273;t<=333;t+=20)g+=`<text x="${px(t)}" y="208" text-anchor="middle">${t} K</text>`;
+S.forEach((s,i)=>{g+=`<polyline fill="none" stroke="${C[i]}" stroke-width="2.5" points="${[273,283,293,303,313,323,333].map(t=>px(t)+','+py(lg(A,s.e,t))).join(' ')}"/>`;if(T>=273&&T<=333)g+=`<circle cx="${px(T)}" cy="${py(K[i])}" r="4" fill="${C[i]}"/>`});
+$('ln').innerHTML=g;extra(T)}
+function extra(T){
+if(S.length<2){$('calc').innerHTML=$('dl').innerHTML='';return}
+const d=S[0].e-S[1].e,x=d*1000/(8.314*T),r=Math.exp(x);
+$('calc').innerHTML=`k<sub>2</sub>/k<sub>1</sub> = e<sup>(Ea1 − Ea2)/RT</sup> = e<sup>${d*1000} / (8.314 × ${T})</sup> ≈ e<sup>${x.toFixed(2)}</sup> ≈ <b>${r<1e4?r.toFixed(1):r.toExponential(2)}</b>`;
+const M=Math.exp(15000/(8.314*T)),px=v=>40+v/15*305,py=y=>190-y/M*175;
+let g='';for(let j=0;j<=3;j++){const y=M*j/3;g+=`<line x1="40" x2="345" y1="${py(y)}" y2="${py(y)}" stroke="var(--line)"/><text x="34" y="${py(y)+4}" text-anchor="end">${Math.round(y)}</text>`}
+for(let v=0;v<=15;v+=5)g+=`<text x="${px(v)}" y="208" text-anchor="middle">${v}</text>`;
+g+=`<polyline fill="none" stroke="${C[1]}" stroke-width="2.5" points="${Array.from({length:31},(_,i)=>px(i/2)+','+py(Math.exp(i/2*1000/(8.314*T)))).join(' ')}"/>`;
+if(d>=0&&d<=15)g+=`<circle cx="${px(d)}" cy="${py(r)}" r="4" fill="${C[1]}"/><text x="${px(d)-8}" y="${py(r)-6}" text-anchor="end">${r.toFixed(1)}배</text>`;
+$('dl').setAttribute('viewBox','0 0 360 220');$('dl').innerHTML=g}
+const EA=[75,65,55,45,35,25],TS=[273,298,310,323];
+function chips(){
+$('chips').innerHTML=EA.map(e=>`<button data-e="${e}" aria-pressed="${S.some(s=>s.e===e)}">${e} kJ/mol</button>`).join('');
+$('tchips').innerHTML=TS.map(t=>`<button data-t="${t}" aria-pressed="${parseFloat($('T').value)===t}">${t} K</button>`).join('')}
+document.addEventListener('click',ev=>{const d=ev.target.dataset;
+if(d.e!==undefined){const e=+d.e;if(S.some(s=>s.e===e)){if(S.length>1)S=S.filter(s=>s.e!==e)}else if(S.length<C.length)S.push({n:'Ea '+e+' kJ/mol',e});rows()}
+if(d.t!==undefined){$('T').value=d.t;draw()}});
+document.addEventListener('input',e=>{const d=e.target.dataset;if(d.k)S[d.i][d.k]=d.k==='n'?e.target.value:parseFloat(e.target.value);draw()});
+$('rows').addEventListener('click',e=>{const d=e.target.dataset.d;if(d!==undefined&&S.length>1){S.splice(d,1);rows()}});
+$('add').onclick=()=>{if(S.length<C.length){S.push({n:'조건 '+(S.length+1),e:50});rows()}};
+rows();
+</script></body></html>
